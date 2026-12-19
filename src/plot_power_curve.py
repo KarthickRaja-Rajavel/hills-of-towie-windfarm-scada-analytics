@@ -153,10 +153,6 @@ def plot_power_curve(turbine_csv, grid_csv, turbine=None, output_path=None, save
 
 
 
-if __name__ == "__main__":
-    TURBINE_CSV_FEB = "Hill of Towie Dataset/2023/tblSCTurbine_2023_05.csv"
-    GRID_CSV_FEB = "Hill of Towie Dataset/2023/tblSCTurGrid_2023_06.csv"
 
-    plot_power_curve(turbine_csv=TURBINE_CSV_FEB, grid_csv=GRID_CSV_FEB)
 
 
