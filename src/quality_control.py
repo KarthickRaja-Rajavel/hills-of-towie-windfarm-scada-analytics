@@ -23,8 +23,8 @@ def data_quality (TURBINE_CSV, GRID_CSV, verbose=False):
 
     4. Wind speed and active power quality control:
        - Selects the available wind speed column.
-       - Filters out invalid wind speed values.
-       - Filters out invalid active power values.
+       - Flags valid/invalid wind speed and active power measurement.
+       - Masks invalid values to NaN, and logs valid row counts when verbose
 
     5. Adds two derived columns:
        - Converts wind direction into a 0–360° turbine-north reference.
@@ -62,7 +62,7 @@ def data_quality (TURBINE_CSV, GRID_CSV, verbose=False):
 
     turb["turbine_id"] = np.where(
         valid_wtg,
-        pd.Series(wtg_num).astype("Int64").map(lambda n: f"T{n:02d}" if pd.notna(n) else pd.NA),
+        wtg_num.astype("Int64").map(lambda n: f"T{n:02d}" if pd.notna(n) else pd.NA),
         pd.NA,
     )
 
@@ -101,17 +101,27 @@ def data_quality (TURBINE_CSV, GRID_CSV, verbose=False):
         raise KeyError("No wind speed column found.")
 
     ws = pd.to_numeric(df[ws_col], errors="coerce")
-    df = df.loc[ws.between(MIN_WIND_MPS, MAX_WIND_MPS, inclusive="both")].copy()
-    df["wind_speed_clean_mps"] = pd.to_numeric(df[ws_col], errors="coerce")
+    is_valid_ws = ws.between(MIN_WIND_MPS, MAX_WIND_MPS, inclusive="both").fillna(False)
+    df["is_valid_ws"] = is_valid_ws
+    df["wind_speed_clean_mps"] = ws.where(is_valid_ws, np.nan)
     if verbose:
-        print(f"After wind speed QC ({ws_col}, >= {MIN_WIND_MPS} m/s): {len(df):,}")
+        n_valid_ws = int(df["is_valid_ws"].sum())
+        print(
+            f"After wind speed QC ({ws_col}, >= {MIN_WIND_MPS} m/s): "
+            f"{n_valid_ws:,} / {len(df):,} valid rows"
+        )
 
     # 6. Active power QC
     pwr = pd.to_numeric(df["wtc_ActPower_mean"], errors="coerce")
-    df = df.loc[pwr.between(-0.10 * RATED_POWER_KW, 1.15 * RATED_POWER_KW, inclusive="both")].copy()
-    df["active_power_clean_kw"] = pd.to_numeric(df["wtc_ActPower_mean"], errors="coerce")
+    is_valid_pwr = pwr.between(-0.10 * RATED_POWER_KW, 1.15 * RATED_POWER_KW, inclusive="both").fillna(False)
+    df["is_valid_pwr"] = is_valid_pwr
+    df["active_power_clean_kw"] = pwr.where(is_valid_pwr, np.nan)
     if verbose:
-        print(f"After active power QC: {len(df):,}")
+        n_valid_pwr = int(df["is_valid_pwr"].sum())
+        print(
+            f"After active power QC: "
+            f"{n_valid_pwr:,} / {len(df):,} valid rows"
+        )
 
 
     # 7. Additional fields (keep turbine-north label explicit)
@@ -125,9 +135,11 @@ def data_quality (TURBINE_CSV, GRID_CSV, verbose=False):
 
     if verbose:
         print("\nSample cleaned rows:")
-    cols_to_show = [c for c in ["TimeStamp", "turbine_id", "wind_speed_clean_mps", "active_power_clean_kw", "wind_dir_turbine_north_deg", "is_below_rated_ref"] if c in df.columns]
+    cols_to_show = [c for c in ["TimeStamp", "turbine_id", "wind_speed_clean_mps", "is_valid_ws", "active_power_clean_kw", "is_valid_pwr", "wind_dir_turbine_north_deg", "is_below_rated_ref"] if c in df.columns]
     if verbose:
         print(df[cols_to_show].head(10)) 
 
     return (df)  
+
+
 
